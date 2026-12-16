@@ -1,0 +1,1860 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<title>世界地图 · 预览 0.9</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --ink: #17263a;
+    --muted: #748397;
+    --line: rgba(30, 55, 90, .14);
+    --glass: rgba(255, 255, 255, .76);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  body {
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #app {
+    position: fixed; inset: 0;
+    background: radial-gradient(120% 85% at 50% 43%, #ffffff 0%, #f9fbfd 58%, #edf2f8 100%);
+  }
+  #globe {
+    position: absolute; inset: 0; z-index: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+    /* The WebGL canvas is transparent outside the sphere, so the shadow
+       follows the globe's silhouette and gives it real depth on white. */
+    filter: drop-shadow(0 22px 28px rgba(24, 50, 85, .23)) drop-shadow(0 3px 7px rgba(24, 50, 85, .10));
+  }
+  #globe.dragging { cursor: grabbing; }
+  /* Vector borders and labels are drawn here as 2D layers so strokes and text
+     stay crisp and constant-width at every zoom level. */
+  #overlay {
+    position: absolute; inset: 0; z-index: 1;
+    width: 100%; height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+  .hud {
+    position: absolute; inset: 0; z-index: 2;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: calc(20px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px));
+    pointer-events: none;
+  }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .brand .title {
+    font-size: 18px; line-height: 1.1; font-weight: 700; letter-spacing: .08em;
+    color: var(--ink);
+    text-shadow: 0 0 10px rgba(255, 255, 255, .95), 0 0 3px rgba(255, 255, 255, .95);
+  }
+  .brand .sub {
+    margin-top: 7px; color: var(--muted); font-size: 9.5px;
+    letter-spacing: .16em; font-weight: 600; white-space: nowrap;
+    text-shadow: 0 0 7px rgba(255, 255, 255, .95);
+  }
+  .modes {
+    display: flex; align-items: center; gap: 2px; padding: 3px;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: var(--glass);
+    box-shadow: 0 4px 18px rgba(24, 45, 75, .10);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    pointer-events: auto; flex: 0 0 auto;
+  }
+  .modes button {
+    appearance: none; -webkit-appearance: none;
+    border: none; border-radius: 999px; padding: 7px 11px;
+    background: transparent; color: #4f6178;
+    font-family: inherit; font-size: 11.5px; line-height: 1; letter-spacing: .02em;
+    cursor: pointer; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+    transition: background .18s ease, color .18s ease;
+  }
+  .modes button:focus-visible { outline: 2px solid #2f6fc0; outline-offset: 1px; }
+  .modes button.on {
+    background: #1c4b86; color: #fff;
+    box-shadow: 0 2px 8px rgba(28, 75, 134, .26);
+  }
+  .thematic-legend {
+    position: absolute; right: 18px; top: calc(66px + env(safe-area-inset-top, 0px));
+    z-index: 3; pointer-events: none;
+    background: rgba(255, 255, 255, .92); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 10px 7px;
+    box-shadow: 0 6px 22px rgba(24, 45, 75, .13);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #5d6e83; font-size: 8px; letter-spacing: .01em;
+  }
+  .thematic-legend .tl-title { color: #3b4f66; font-size: 10px; font-weight: 700; letter-spacing: .12em; margin-bottom: 6px; }
+  .thematic-legend .tl-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 9px; row-gap: 3px; }
+  .thematic-legend .tl-item { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .thematic-legend .tl-swatch { width: 9px; height: 9px; border-radius: 2px; border: 1px solid rgba(30, 55, 90, .20); flex: 0 0 auto; }
+  .thematic-legend .tl-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; white-space: nowrap; }
+  .thematic-legend .tl-row svg { flex: 0 0 auto; }
+  .thematic-legend .tl-note { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(30, 55, 90, .10); color: #8392a4; font-size: 6.5px; line-height: 1.45; max-width: 230px; }
+  #climateLegend { width: 252px; }
+  #currentLegend { width: 166px; }
+  .bottom { display: flex; flex-direction: column; align-items: center; gap: 13px; }
+  .hint {
+    padding: 7px 13px; border: 1px solid var(--line); border-radius: 999px;
+    background: rgba(255, 255, 255, .76); color: #5f7087;
+    font-size: 11px; letter-spacing: .02em; white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(24, 45, 75, .06);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .mouse-only { display: none; }
+  @media (pointer: fine) {
+    .mouse-only { display: inline; }
+    .touch-only { display: none; }
+  }
+  .actions { display: flex; align-items: center; gap: 9px; pointer-events: auto; }
+  button {
+    appearance: none; -webkit-appearance: none;
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 9px 16px; background: var(--glass); color: #2c425e;
+    font-family: inherit; font-size: 12px; letter-spacing: .04em; line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(24, 45, 75, .08);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .18s ease, border-color .18s ease, color .18s ease, transform .1s ease;
+  }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 2px solid #2f6fc0; outline-offset: 2px; }
+  button.on {
+    background: rgba(31, 90, 160, .12);
+    border-color: rgba(31, 90, 160, .38);
+    color: #154578;
+  }
+  #loading {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: #ffffff; color: #5b6d84;
+    font-size: 12px; letter-spacing: .08em;
+    transition: opacity .35s ease, visibility .35s ease;
+  }
+  #loading.done { opacity: 0; visibility: hidden; }
+  .spinner {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid rgba(30, 70, 120, .14);
+    border-top-color: #2f6fc0;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error {
+    padding: 0 28px; text-align: center;
+    line-height: 1.8; color: #1b2f48;
+    letter-spacing: 0; font-size: 13px;
+  }
+  .legend {
+    position: absolute; left: 50%; bottom: calc(9px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%); width: 242px; pointer-events: none;
+    color: #647589; font-size: 8px; letter-spacing: .02em;
+    background: rgba(255, 255, 255, .82);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 9px 5px;
+    box-shadow: 0 6px 20px rgba(24, 45, 75, .12);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .legend-title { font-size: 8.5px; font-weight: 650; letter-spacing: .12em; margin-bottom: 3px; color: #4f6178; }
+  .legend-bar {
+    height: 7px; border-radius: 3px;
+    background: linear-gradient(90deg, #70ac56 0%, #96be60 8%, #c0c874 16%, #e2be72 26%, #d6a464 36%, #c28a58 46%, #a06c46 56%, #86583a 66%, #b08a74 76%, #d4c6b8 87%, #f7f5f1 96%, #ffffff 100%);
+    border: 1px solid rgba(30, 55, 90, .18);
+    box-shadow: 0 2px 8px rgba(24, 45, 75, .08);
+  }
+  .legend-labels { display: flex; justify-content: space-between; margin-top: 2px; }
+  .legend-credit { margin-top: 4px; font-size: 6.5px; color: #8392a4; letter-spacing: 0; text-align: center; white-space: nowrap; }
+  .credit {
+    position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%); pointer-events: none;
+    color: #68798d; font-size: 8px; letter-spacing: .01em; white-space: nowrap;
+    background: rgba(255, 255, 255, .80);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 8px;
+    box-shadow: 0 4px 16px rgba(24, 45, 75, .08);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  @media (orientation: landscape) {
+    .hud {
+      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px))
+               calc(12px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+    }
+    .top { align-items: center; }
+    .bottom {
+      flex-direction: row; align-items: flex-end; justify-content: space-between;
+      width: 100%; gap: 12px;
+    }
+    .hint { align-self: flex-end; }
+  }
+  #rotate {
+    position: absolute; inset: 0; z-index: 9;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; text-align: center; padding: 30px;
+    background: radial-gradient(120% 85% at 50% 43%, #ffffff 0%, #f9fbfd 58%, #edf2f8 100%);
+    color: var(--ink);
+  }
+  .rotate-phone {
+    width: 38px; height: 62px; border-radius: 9px;
+    border: 2px solid #1c4b86; position: relative;
+    transform: rotate(90deg); margin-bottom: 18px;
+    box-shadow: 0 8px 24px rgba(24, 45, 75, .12);
+  }
+  .rotate-phone::after {
+    content: ""; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
+    width: 12px; height: 3px; border-radius: 3px; background: #1c4b86;
+  }
+  .rotate-title { font-size: 20px; font-weight: 700; letter-spacing: .08em; }
+  .rotate-sub { color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+  @media (orientation: portrait) {
+    #rotate { display: flex; }
+  }
+  @media (max-height: 480px) {
+    .brand .sub { display: none; }
+    .bottom { gap: 9px; }
+    .hint { padding: 5px 10px; font-size: 10px; }
+    button { padding: 8px 13px; font-size: 11px; }
+    .modes button { padding: 6px 9px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="globe" aria-label="三维世界地图预览"></canvas>
+  <canvas id="overlay" aria-hidden="true"></canvas>
+  <div class="hud">
+    <div class="top">
+      <div class="brand">
+        <div class="title">世界地图</div>
+        <div class="sub">TERRAIN · ADMIN · CLIMATE · CURRENTS · 0.9</div>
+      </div>
+      <div class="modes" role="group" aria-label="显示模式">
+        <button id="btnTerrain" type="button" class="on" aria-pressed="true">地形</button>
+        <button id="btnAdmin" type="button" aria-pressed="false">行政区划</button>
+        <button id="btnClimate" type="button" aria-pressed="false">气候</button>
+        <button id="btnCurrents" type="button" aria-pressed="false">洋流</button>
+      </div>
+    </div>
+    <div class="thematic-legend" id="climateLegend" style="display:none">
+      <div class="tl-title">气候类型</div>
+      <div class="tl-grid" id="climateLegendGrid"></div>
+      <div class="tl-note">柯本气候分类（1991–2020，Beck 等）按教材归并；高原山地按高程叠加</div>
+    </div>
+    <div class="thematic-legend" id="currentLegend" style="display:none">
+      <div class="tl-title">洋流</div>
+      <div class="tl-row"><svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true"><line x1="1" y1="5" x2="24" y2="5" stroke="#bb3d32" stroke-width="2.4" stroke-linecap="round"/><path d="M23 1.3 L33 5 L23 8.7 Z" fill="#bb3d32"/></svg>暖流</div>
+      <div class="tl-row"><svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true"><line x1="1" y1="5" x2="24" y2="5" stroke="#1c5f9e" stroke-width="2.4" stroke-linecap="round"/><path d="M23 1.3 L33 5 L23 8.7 Z" fill="#1c5f9e"/></svg>寒流</div>
+      <div class="tl-row"><svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true"><line x1="1" y1="5" x2="24" y2="5" stroke="#bb3d32" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="5 3"/><path d="M23 1.3 L33 5 L23 8.7 Z" fill="#bb3d32"/></svg>季风洋流（冬）</div>
+      <div class="tl-note">北印度洋季风洋流：夏季实线、冬季虚线；其余为主要表层洋流示意</div>
+    </div>
+    <div class="bottom">
+      <div class="hint">
+        <span class="touch-only">拖动旋转 · 双指缩放</span>
+        <span class="mouse-only">拖动旋转 · 滚轮缩放 · 双击复位</span>
+      </div>
+      <div class="legend" id="legend">
+        <div class="legend-title">高度表</div>
+        <div class="legend-bar"></div>
+        <div class="legend-labels"><span>0</span><span>500</span><span>1000</span><span>2000</span><span>3000</span><span>5000</span><span>冰盖</span></div>
+        <div class="legend-credit">地形：Natural Earth II · 高程/阴影：Mapzen / USGS / NOAA</div>
+      </div>
+      <div class="credit" id="credit" style="display:none">底图依据标准世界地图 GS(2016)1666 · 九段线 GS(2019)1822 · 非正式出版地图</div>
+      <div class="actions">
+        <button id="btnRotate" type="button" class="on">暂停旋转</button>
+        <button id="btnLabels" type="button" class="on">地名</button>
+        <button id="btnReset" type="button">复位</button>
+      </div>
+    </div>
+  </div>
+  <div id="rotate">
+    <div class="rotate-phone"></div>
+    <div class="rotate-title">请横屏使用</div>
+    <div class="rotate-sub">横屏后地球更大，山川大河和地图更容易看清</div>
+  </div>
+  <div id="loading"><div class="spinner"></div><div>正在加载地图数据…</div></div>
+</div>
+<script>
+(() => {
+  "use strict";
+
+  const EARTH_TEXTURE = "__EARTH_TEXTURE_DATA_URI__";
+  const DETAIL_TEXTURE = "__ASIA_TEXTURE_DATA_URI__";
+  const ADMIN_TEXTURE = "__ADMIN_TEXTURE_DATA_URI__";
+  const ADMIN_MASK_TEXTURE = "__ADMIN_MASK_DATA_URI__";
+  const CLIMATE_TEXTURE = "__CLIMATE_TEXTURE_DATA_URI__";
+  const THEME_BASE_TEXTURE = "__THEME_BASE_TEXTURE_DATA_URI__";
+  const CLIMATE_LEGEND = __CLIMATE_LEGEND_JSON__;
+  // k: 0 country, 1 foreign first-level, 2 China province, 3 China city,
+  // 4 China county, 5/6 physical, 7 climate label, 8/9 warm/cold current,
+  // 10 continent, 11 ocean. z/m: min/max zoom, t: style rank.
+  const LABELS = __COUNTRY_LABELS_JSON__.concat(__THEMATIC_LABELS_JSON__);
+  const BORDER_LINES = __BORDER_LINES_JSON__;
+  const TERRAIN_WATER = __TERRAIN_WATER_JSON__;
+  const STANDARD_OUTLINES = __STANDARD_OUTLINES_JSON__;
+  const NINE_DASH = __NINE_DASH_JSON__;
+  const FOREIGN_ADMIN1 = __FOREIGN_ADMIN1_JSON__;
+  const CHINA_LINES = __CHINA_ADMIN_LINES_JSON__;
+  const TERRAIN_CONTOURS = __TERRAIN_CONTOURS_JSON__;
+  const CURRENTS = __CURRENTS_JSON__.currents || [];
+  const DEG = Math.PI / 180;
+
+  const canvas = document.getElementById("globe");
+  const overlay = document.getElementById("overlay");
+  const octx = overlay.getContext("2d");
+  const loading = document.getElementById("loading");
+  const btnRotate = document.getElementById("btnRotate");
+  const btnLabels = document.getElementById("btnLabels");
+  const btnReset = document.getElementById("btnReset");
+  const btnTerrain = document.getElementById("btnTerrain");
+  const btnAdmin = document.getElementById("btnAdmin");
+  const btnClimate = document.getElementById("btnClimate");
+  const btnCurrents = document.getElementById("btnCurrents");
+  const credit = document.getElementById("credit");
+  const legend = document.getElementById("legend");
+  const climateLegend = document.getElementById("climateLegend");
+  const currentLegend = document.getElementById("currentLegend");
+  const climateLegendGrid = document.getElementById("climateLegendGrid");
+  if (climateLegendGrid && Array.isArray(CLIMATE_LEGEND)) {
+    for (const item of CLIMATE_LEGEND) {
+      const row = document.createElement("div");
+      row.className = "tl-item";
+      const sw = document.createElement("span");
+      sw.className = "tl-swatch";
+      sw.style.background = item.color;
+      const tx = document.createElement("span");
+      tx.textContent = item.name;
+      row.appendChild(sw);
+      row.appendChild(tx);
+      climateLegendGrid.appendChild(row);
+    }
+  }
+
+  function showError(message) {
+    loading.classList.remove("done");
+    loading.innerHTML = "";
+    const div = document.createElement("div");
+    div.className = "error";
+    div.textContent = message;
+    loading.appendChild(div);
+  }
+
+  const gl = canvas.getContext("webgl", {
+    alpha: true,
+    antialias: true,
+    depth: true,
+    powerPreference: "high-performance"
+  }) || canvas.getContext("experimental-webgl");
+
+  if (!gl) {
+    showError("当前设备不支持 WebGL，无法显示世界地图预览。");
+    return;
+  }
+
+  // ---------------------------------------------------------------- shaders
+  const vertexSource = `
+    attribute vec3 aPos;
+    attribute vec2 aUv;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    void main() {
+      vUv = aUv;
+      vNormal = normalize((uModel * vec4(aPos, 0.0)).xyz);
+      gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
+    }
+  `;
+
+  const fragmentSource = `
+    precision mediump float;
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    uniform sampler2D uTex;
+    uniform sampler2D uDetailTex;
+    uniform sampler2D uAdminTex;
+    uniform sampler2D uAdminMaskTex;
+    uniform sampler2D uClimateTex;
+    uniform sampler2D uThemeTex;
+    uniform vec4 uDetailBounds;   // (uMin, vMin, uMax, vMax)
+    uniform float uDetailMix;
+    uniform float uAdminMix;
+    uniform float uAdminFlat;
+    uniform float uClimateMix;
+    uniform float uThemeMix;
+    uniform float uFlat;
+    uniform vec3 uLight;
+    void main() {
+      vec3 base = texture2D(uTex, vUv).rgb;
+      vec2 dUv = (vUv - uDetailBounds.xy) / (uDetailBounds.zw - uDetailBounds.xy);
+      vec3 detail = texture2D(uDetailTex, clamp(dUv, 0.0, 1.0)).rgb;
+      float inside = step(0.0, dUv.x) * step(dUv.x, 1.0) *
+                     step(0.0, dUv.y) * step(dUv.y, 1.0);
+      vec3 terrain = mix(base, detail, uDetailMix * inside);
+      vec3 adminColor = texture2D(uAdminTex, vUv).rgb;
+      float land = texture2D(uAdminMaskTex, vUv).r;
+      vec3 adminFlat = mix(vec3(0.827, 0.906, 0.969), vec3(0.980, 0.969, 0.941), land);
+      vec3 admin = mix(adminColor, adminFlat, uAdminFlat);
+      vec3 color = mix(terrain, admin, uAdminMix);
+      color = mix(color, texture2D(uClimateTex, vUv).rgb, uClimateMix);
+      color = mix(color, texture2D(uThemeTex, vUv).rgb, uThemeMix);
+      vec3 n = normalize(vNormal);
+      float ndl = max(dot(n, normalize(uLight)), 0.0);
+      // A soft limb darkening and a directional key light give the globe volume.
+      float rim = pow(max(1.0 - clamp(n.z, 0.0, 1.0), 0.0), 2.2);
+      float shadeMap = (0.70 + 0.42 * ndl) * (1.0 - 0.20 * rim);
+      // Thematic maps keep flat, legend-faithful colours with only a slight
+      // spherical shading, so climate/current colours stay readable.
+      float shadeFlat = (0.92 + 0.11 * ndl) * (1.0 - 0.05 * rim);
+      float shade = mix(shadeMap, shadeFlat, uFlat);
+      gl_FragColor = vec4(color * shade, 1.0);
+    }
+  `;
+
+  const lineVertexSource = `
+    attribute vec3 aPos;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    void main() {
+      gl_Position = uProj * uView * uModel * vec4(aPos * 1.0025, 1.0);
+    }
+  `;
+  const lineFragmentSource = `
+    precision mediump float;
+    uniform vec4 uColor;
+    void main() { gl_FragColor = uColor; }
+  `;
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader) || "unknown shader error";
+      gl.deleteShader(shader);
+      throw new Error(log);
+    }
+    return shader;
+  }
+
+  let program, lineProgram;
+  try {
+    const vs = compileShader(gl.VERTEX_SHADER, vertexSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
+    program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || "program link failed");
+    }
+    const lvs = compileShader(gl.VERTEX_SHADER, lineVertexSource);
+    const lfs = compileShader(gl.FRAGMENT_SHADER, lineFragmentSource);
+    lineProgram = gl.createProgram();
+    gl.attachShader(lineProgram, lvs);
+    gl.attachShader(lineProgram, lfs);
+    gl.linkProgram(lineProgram);
+    if (!gl.getProgramParameter(lineProgram, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(lineProgram) || "line program link failed");
+    }
+  } catch (err) {
+    showError("图形初始化失败：" + err.message);
+    return;
+  }
+
+  const loc = {
+    aPos: gl.getAttribLocation(program, "aPos"),
+    aUv: gl.getAttribLocation(program, "aUv"),
+    uProj: gl.getUniformLocation(program, "uProj"),
+    uView: gl.getUniformLocation(program, "uView"),
+    uModel: gl.getUniformLocation(program, "uModel"),
+    uTex: gl.getUniformLocation(program, "uTex"),
+    uDetailTex: gl.getUniformLocation(program, "uDetailTex"),
+    uAdminTex: gl.getUniformLocation(program, "uAdminTex"),
+    uAdminMaskTex: gl.getUniformLocation(program, "uAdminMaskTex"),
+    uClimateTex: gl.getUniformLocation(program, "uClimateTex"),
+    uThemeTex: gl.getUniformLocation(program, "uThemeTex"),
+    uDetailBounds: gl.getUniformLocation(program, "uDetailBounds"),
+    uDetailMix: gl.getUniformLocation(program, "uDetailMix"),
+    uAdminMix: gl.getUniformLocation(program, "uAdminMix"),
+    uAdminFlat: gl.getUniformLocation(program, "uAdminFlat"),
+    uClimateMix: gl.getUniformLocation(program, "uClimateMix"),
+    uThemeMix: gl.getUniformLocation(program, "uThemeMix"),
+    uFlat: gl.getUniformLocation(program, "uFlat"),
+    uLight: gl.getUniformLocation(program, "uLight")
+  };
+  const lineLoc = {
+    aPos: gl.getAttribLocation(lineProgram, "aPos"),
+    uProj: gl.getUniformLocation(lineProgram, "uProj"),
+    uView: gl.getUniformLocation(lineProgram, "uView"),
+    uModel: gl.getUniformLocation(lineProgram, "uModel"),
+    uColor: gl.getUniformLocation(lineProgram, "uColor")
+  };
+
+  // ---------------------------------------------------------------- geometry
+  const LAT_SEGMENTS = 72;
+  const LON_SEGMENTS = 144;
+
+  function buildSphere() {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let y = 0; y <= LAT_SEGMENTS; y++) {
+      const v = y / LAT_SEGMENTS;
+      const lat = (0.5 - v) * Math.PI;
+      const cosLat = Math.cos(lat);
+      const sinLat = Math.sin(lat);
+      for (let x = 0; x <= LON_SEGMENTS; x++) {
+        const u = x / LON_SEGMENTS;
+        const lon = (u - 0.5) * Math.PI * 2;
+        positions.push(cosLat * Math.sin(lon), sinLat, cosLat * Math.cos(lon));
+        // The image top is north. With UNPACK_FLIP_Y_WEBGL the north edge
+        // lives at t = 1, so invert the row index here.
+        uvs.push(u, 1 - v);
+      }
+    }
+
+    for (let y = 0; y < LAT_SEGMENTS; y++) {
+      for (let x = 0; x < LON_SEGMENTS; x++) {
+        const a = y * (LON_SEGMENTS + 1) + x;
+        const b = a + 1;
+        const c = a + (LON_SEGMENTS + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    return {
+      positions: new Float32Array(positions),
+      uvs: new Float32Array(uvs),
+      indices: new Uint16Array(indices)
+    };
+  }
+
+  const sphere = buildSphere();
+  const posBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, sphere.positions, gl.STATIC_DRAW);
+
+  const uvBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, sphere.uvs, gl.STATIC_DRAW);
+
+  const indexBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sphere.indices, gl.STATIC_DRAW);
+
+  gl.enableVertexAttribArray(loc.aPos);
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+  gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+  gl.enableVertexAttribArray(loc.aUv);
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
+  gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+
+  // ---------------------------------------------------------- overlay vectors
+  // Borders are Natural Earth 1:50m land boundary lines. They are baked into
+  // sphere coordinates once; each frame projects only the camera-facing part.
+  const border = (() => {
+    const starts = new Int32Array(BORDER_LINES.length + 1);
+    const pts = [];
+    let count = 0;
+    for (let li = 0; li < BORDER_LINES.length; li++) {
+      starts[li] = count;
+      const line = BORDER_LINES[li];
+      for (let i = 0; i < line.length; i += 2) {
+        const lon = line[i] * DEG;
+        const lat = line[i + 1] * DEG;
+        const cl = Math.cos(lat);
+        pts.push(cl * Math.sin(lon), Math.sin(lat), cl * Math.cos(lon));
+        count++;
+      }
+    }
+    starts[BORDER_LINES.length] = count;
+    return { starts, xyz: new Float32Array(pts) };
+  })();
+
+  // Natural Earth 1:10m rivers and lake centerlines. Only a handful of major
+  // rivers come from the source at low zoom, which keeps the animation light.
+  const rivers = (() => {
+    const src = TERRAIN_WATER.rivers || [];
+    const starts = new Int32Array(src.length + 1);
+    const meta = new Array(src.length);
+    const pts = [];
+    let count = 0;
+    for (let ri = 0; ri < src.length; ri++) {
+      const item = src[ri];
+      const line = item.p;
+      starts[ri] = count;
+      meta[ri] = { m: item.m, s: item.s };
+      for (let i = 0; i < line.length; i += 2) {
+        const lon = line[i] * DEG, lat = line[i + 1] * DEG;
+        const cl = Math.cos(lat);
+        pts.push(cl * Math.sin(lon), Math.sin(lat), cl * Math.cos(lon));
+        count++;
+      }
+    }
+    starts[src.length] = count;
+    return { starts, meta, xyz: new Float32Array(pts) };
+  })();
+
+  // Vector line layers (standard world outlines, Chinese administrative
+  // boundaries, nine-dash line, terrain contours) are compiled once into
+  // GPU line buffers. Each polyline is expanded into independent segments.
+  function buildLineBuffer(lines) {
+    let segments = 0;
+    for (let i = 0; i < lines.length; i++) segments += Math.max(0, lines[i].length / 2 - 1);
+    const arr = new Float32Array(segments * 6);
+    let o = 0;
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      let prevLon = line[0] * DEG, prevLat = line[1] * DEG;
+      let pcl = Math.cos(prevLat);
+      let px = pcl * Math.sin(prevLon), py = Math.sin(prevLat), pz = pcl * Math.cos(prevLon);
+      for (let i = 2; i < line.length; i += 2) {
+        const lon = line[i] * DEG, lat = line[i + 1] * DEG;
+        const cl = Math.cos(lat);
+        const x = cl * Math.sin(lon), y = Math.sin(lat), z = cl * Math.cos(lon);
+        arr[o++] = px; arr[o++] = py; arr[o++] = pz;
+        arr[o++] = x; arr[o++] = y; arr[o++] = z;
+        px = x; py = y; pz = z;
+      }
+    }
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    return { buffer, count: segments * 2 };
+  }
+
+  const lineBuffers = {
+    standardOutlines: buildLineBuffer(STANDARD_OUTLINES),
+    nineDash: buildLineBuffer(NINE_DASH),
+    foreignAdmin1: buildLineBuffer(FOREIGN_ADMIN1),
+    chinaProvince: buildLineBuffer(CHINA_LINES.province || []),
+    chinaCity: buildLineBuffer(CHINA_LINES.city || []),
+    chinaCounty: buildLineBuffer(CHINA_LINES.county || [])
+  };
+
+  // ---------------------------------------------------------------- matrices
+  function multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+      for (let row = 0; row < 4; row++) {
+        out[col * 4 + row] =
+          a[0 * 4 + row] * b[col * 4 + 0] +
+          a[1 * 4 + row] * b[col * 4 + 1] +
+          a[2 * 4 + row] * b[col * 4 + 2] +
+          a[3 * 4 + row] * b[col * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+
+  function rotationX(angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return new Float32Array([
+      1, 0, 0, 0,
+      0, c, s, 0,
+      0, -s, c, 0,
+      0, 0, 0, 1
+    ]);
+  }
+
+  function rotationY(angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return new Float32Array([
+      c, 0, -s, 0,
+      0, 1, 0, 0,
+      s, 0, c, 0,
+      0, 0, 0, 1
+    ]);
+  }
+
+  // ---------------------------------------------------------------- state
+  const INITIAL_YAW = -105 * DEG; // center on ~105E (China) for the opening view
+  const INITIAL_PITCH = 18 * DEG; // center on ~18N so China is prominent
+  const WORLD_RADIUS_FRACTION = 0.44;
+  const FOV = 38 * DEG;
+  // Allow the camera to reach the poles (previously clamped at 64°, which made
+  // polar regions unreachable and felt like drag/zoom was stuck).
+  const MAX_PITCH = Math.PI / 2 - 0.005;
+  const MIN_ZOOM = 0.85;
+  const ZOOM_CAM_MAX = 2.2;       // below this zoom the camera moves closer; above it the lens narrows
+  const TERRAIN_MAX_GLOBAL = 10;  // terrain mode outside the East Asia detail region
+  const TERRAIN_MAX_DEEP = 20;    // terrain mode inside the East Asia detail region
+  const ADMIN_MAX_ZOOM = 40;      // administrative map (vector lines/labels can go deeper)
+  const DETAIL_MIX_START = 7.0;
+  const DETAIL_MIX_END = 10.0;
+  const AUTO_SPEED = 0.06; // radians / second at zoom 1
+
+  // East Asia detail texture covers lon 40..160E, lat 0..60N.
+  const DETAIL_LON_MIN = 40, DETAIL_LON_MAX = 160;
+  const DETAIL_LAT_MIN = 0, DETAIL_LAT_MAX = 60;
+  const DETAIL_UV_BOUNDS = new Float32Array([
+    (DETAIL_LON_MIN + 180) / 360,
+    (DETAIL_LAT_MIN + 90) / 180,
+    (DETAIL_LON_MAX + 180) / 360,
+    (DETAIL_LAT_MAX + 90) / 180
+  ]);
+  // Allow deep zoom only while the view center is inside this core area so
+  // that the high-resolution 8K regional texture covers what is on screen.
+  const DEEP_LON_MIN = 45, DEEP_LON_MAX = 155, DEEP_LAT_MIN = 5, DEEP_LAT_MAX = 54;
+
+  let viewW = 1;
+  let viewH = 1;
+  let baseDist = 6.5;
+  let yaw = INITIAL_YAW;
+  let pitch = INITIAL_PITCH;
+  let zoom = 1;
+  let mode = "terrain";
+  let autoRotate = true;
+  let showLabels = true;
+  let interacting = false;
+  let textureReady = false;
+  let rafId = null;
+  let lastFrameTime = 0;
+
+  const light = new Float32Array([-0.46, 0.58, 0.67]);
+  {
+    const len = Math.hypot(light[0], light[1], light[2]);
+    light[0] /= len; light[1] /= len; light[2] /= len;
+  }
+
+  const inertia = { vx: 0, vy: 0, active: false };
+
+  // ------------------------------------------------------- camera / zoom utils
+  function normalizeLon(lon) {
+    let v = lon;
+    while (v > 180) v -= 360;
+    while (v < -180) v += 360;
+    return v;
+  }
+
+  function centerLonLat() {
+    return [normalizeLon(-yaw / DEG), pitch / DEG];
+  }
+
+  function inDetailRegion() {
+    const c = centerLonLat();
+    return c[0] >= DEEP_LON_MIN && c[0] <= DEEP_LON_MAX &&
+           c[1] >= DEEP_LAT_MIN && c[1] <= DEEP_LAT_MAX;
+  }
+
+  function maxZoomAllowed() {
+    if (mode === "admin") return ADMIN_MAX_ZOOM;
+    if (mode === "climate" || mode === "currents") return 12;
+    return inDetailRegion() ? TERRAIN_MAX_DEEP : TERRAIN_MAX_GLOBAL;
+  }
+
+  function clampZoomToCenter() {
+    const zmax = maxZoomAllowed();
+    if (zoom > zmax) zoom = zmax;
+  }
+
+  // For zoom <= 2.2 the camera moves closer; beyond that it stays put and
+  // the field of view narrows, allowing very deep zoom without entering the globe.
+  function cameraParams() {
+    const zMove = Math.min(zoom, ZOOM_CAM_MAX);
+    const dist = baseDist / zMove;
+    const fov = 2 * Math.atan(Math.tan(FOV / 2) * zMove / zoom);
+    return { dist, fov };
+  }
+
+  function setZoomFromInput(z) {
+    zoom = clamp(z, MIN_ZOOM, maxZoomAllowed());
+    if (zoom > 4 && autoRotate) setAutoRotate(false);
+  }
+
+  // ---------------------------------------------------------------- textures
+  const baseTexture = gl.createTexture();
+  const detailTexture = gl.createTexture();
+  const adminTexture = gl.createTexture();
+  const adminMaskTexture = gl.createTexture();
+  const climateTexture = gl.createTexture();
+  const themeTexture = gl.createTexture();
+  let anisotropy = null;
+  const anisoExt = gl.getExtension("EXT_texture_filter_anisotropic") ||
+                   gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+  if (anisoExt) anisotropy = anisoExt;
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("image load failed"));
+      img.src = src;
+    });
+  }
+
+  function uploadTexture(target, img, wrapS) {
+    gl.bindTexture(gl.TEXTURE_2D, target);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+    let source = img;
+    if (img.width > maxTex || img.height > maxTex) {
+      // Very old GPUs may cap textures at 4096; shrink rather than fail.
+      const ratio = Math.min(maxTex / img.width, maxTex / img.height);
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.max(1, Math.floor(img.width * ratio));
+      tmp.height = Math.max(1, Math.floor(img.height * ratio));
+      tmp.getContext("2d").drawImage(img, 0, 0, tmp.width, tmp.height);
+      source = tmp;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (anisotropy) {
+      const maxAniso = gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      const useAniso = Math.min(4, maxAniso || 1);
+      gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, useAniso);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  function uploadGrayTexture(target, img, wrapS) {
+    gl.bindTexture(gl.TEXTURE_2D, target);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+    let source = img;
+    if (img.width > maxTex || img.height > maxTex) {
+      const ratio = Math.min(maxTex / img.width, maxTex / img.height);
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.max(1, Math.floor(img.width * ratio));
+      tmp.height = Math.max(1, Math.floor(img.height * ratio));
+      tmp.getContext("2d").drawImage(img, 0, 0, tmp.width, tmp.height);
+      source = tmp;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (anisotropy) {
+      const maxAniso = gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      const useAniso = Math.min(4, maxAniso || 1);
+      gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, useAniso);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  function loadTexture() {
+    Promise.all([
+      loadImage(EARTH_TEXTURE),
+      loadImage(DETAIL_TEXTURE),
+      loadImage(ADMIN_TEXTURE),
+      loadImage(ADMIN_MASK_TEXTURE),
+      loadImage(CLIMATE_TEXTURE),
+      loadImage(THEME_BASE_TEXTURE)
+    ]).then(([img, detail, admin, adminMask, climate, themeBase]) => {
+      try {
+        gl.activeTexture(gl.TEXTURE0);
+        uploadTexture(baseTexture, img, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE1);
+        uploadTexture(detailTexture, detail, gl.CLAMP_TO_EDGE);
+        gl.activeTexture(gl.TEXTURE2);
+        uploadTexture(adminTexture, admin, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE3);
+        uploadGrayTexture(adminMaskTexture, adminMask, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE4);
+        uploadTexture(climateTexture, climate, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE5);
+        uploadTexture(themeTexture, themeBase, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE0);
+        textureReady = true;
+        resize();
+        render();
+        loading.classList.add("done");
+        window.__globeReady = true;
+        if (autoRotate) requestFrame();
+      } catch (err) {
+        showError("地图纹理初始化失败：" + err.message);
+      }
+    }).catch(() => showError("地图纹理加载失败。"));
+  }
+
+  // ---------------------------------------------------------------- layout
+  function resize() {
+    const cssW = Math.max(1, window.innerWidth || 1);
+    const cssH = Math.max(1, window.innerHeight || 1);
+    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelBudget = 4.4e6;
+    let scale = Math.min(rawDpr, Math.sqrt(pixelBudget / (cssW * cssH)));
+    scale = Math.max(0.75, Math.min(scale, 2));
+
+    viewW = cssW;
+    viewH = cssH;
+
+    const newW = Math.max(1, Math.round(cssW * scale));
+    const newH = Math.max(1, Math.round(cssH * scale));
+    if (canvas.width !== newW || canvas.height !== newH) {
+      canvas.width = newW;
+      canvas.height = newH;
+    }
+    gl.viewport(0, 0, newW, newH);
+
+    const minDim = Math.min(cssW, cssH);
+    baseDist = 1 / (Math.tan(FOV / 2) * (2 * WORLD_RADIUS_FRACTION) * (minDim / cssH));
+    baseDist = Math.max(2.2, Math.min(baseDist, 9.5));
+
+    if (overlay) {
+      const labelDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const labelW = Math.max(1, Math.round(cssW * labelDpr));
+      const labelH = Math.max(1, Math.round(cssH * labelDpr));
+      if (overlay.width !== labelW || overlay.height !== labelH) {
+        overlay.width = labelW;
+        overlay.height = labelH;
+      }
+      if (octx) octx.setTransform(labelDpr, 0, 0, labelDpr, 0, 0);
+    }
+
+    if (textureReady) requestFrame();
+  }
+
+  // ---------------------------------------------------------------- rendering
+  function render() {
+    if (!textureReady) return;
+
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+
+    gl.useProgram(program);
+
+    const aspect = viewW / viewH;
+    const cam = cameraParams();
+    const proj = perspective(cam.fov, aspect, 0.05, 60);
+    const dist = cam.dist;
+    const view = new Float32Array([
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, -dist, 1
+    ]);
+    const model = multiply(rotationX(pitch), rotationY(yaw));
+
+    gl.uniformMatrix4fv(loc.uProj, false, proj);
+    gl.uniformMatrix4fv(loc.uView, false, view);
+    gl.uniformMatrix4fv(loc.uModel, false, model);
+    gl.uniform3fv(loc.uLight, light);
+
+    const detailMix = mode === "terrain"
+      ? Math.max(0, Math.min(1, (zoom - DETAIL_MIX_START) / (DETAIL_MIX_END - DETAIL_MIX_START)))
+      : 0;
+    gl.uniform4fv(loc.uDetailBounds, DETAIL_UV_BOUNDS);
+    gl.uniform1f(loc.uDetailMix, detailMix);
+    gl.uniform1f(loc.uAdminMix, mode === "admin" ? 1 : 0);
+    const adminFlat = mode === "admin" ? Math.max(0, Math.min(1, (zoom - 5) / 4)) : 0;
+    gl.uniform1f(loc.uAdminFlat, adminFlat);
+    gl.uniform1f(loc.uClimateMix, mode === "climate" ? 1 : 0);
+    gl.uniform1f(loc.uThemeMix, mode === "currents" ? 1 : 0);
+    gl.uniform1f(loc.uFlat, (mode === "climate" || mode === "currents") ? 1 : 0);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, baseTexture);
+    gl.uniform1i(loc.uTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, detailTexture);
+    gl.uniform1i(loc.uDetailTex, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, adminTexture);
+    gl.uniform1i(loc.uAdminTex, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, adminMaskTexture);
+    gl.uniform1i(loc.uAdminMaskTex, 3);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, climateTexture);
+    gl.uniform1i(loc.uClimateTex, 4);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, themeTexture);
+    gl.uniform1i(loc.uThemeTex, 5);
+
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(loc.aUv);
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
+    gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.disable(gl.BLEND);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(gl.TRIANGLES, sphere.indices.length, gl.UNSIGNED_SHORT, 0);
+
+    if (mode === "admin") drawAdminLines(proj, view, model);
+    else if (mode === "climate" || mode === "currents") drawThematicLines(proj, view, model);
+
+    drawOverlay();
+  }
+
+  // GPU line layers. The sphere is already in the depth buffer, so back-side
+  // lines are hidden automatically. Blending lets county/contour lines read
+  // as secondary detail against stronger borders.
+  function drawLineSet(name, color) {
+    const data = lineBuffers[name];
+    if (!data || !data.count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer);
+    gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4fv(lineLoc.uColor, color);
+    gl.drawArrays(gl.LINES, 0, data.count);
+  }
+
+  function beginLinePass(proj, view, model) {
+    gl.useProgram(lineProgram);
+    gl.uniformMatrix4fv(lineLoc.uProj, false, proj);
+    gl.uniformMatrix4fv(lineLoc.uView, false, view);
+    gl.uniformMatrix4fv(lineLoc.uModel, false, model);
+    gl.enableVertexAttribArray(lineLoc.aPos);
+    gl.lineWidth(1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  function drawAdminLines(proj, view, model) {
+    if (!lineProgram) return;
+    beginLinePass(proj, view, model);
+    // GS(2016)1666 standard world outlines (coast + national borders).
+    drawLineSet("standardOutlines", new Float32Array([0.15, 0.23, 0.35, 1.0]));
+    // Foreign first-level boundaries, clipped outside the standard China outline.
+    drawLineSet("foreignAdmin1", new Float32Array([0.58, 0.66, 0.75, 0.88]));
+    // Chinese internal boundaries from DataV, clipped to the standard outline.
+    drawLineSet("chinaProvince", new Float32Array([0.38, 0.47, 0.58, 0.95]));
+    if (zoom >= 4.6) drawLineSet("chinaCity", new Float32Array([0.55, 0.63, 0.72, 0.86]));
+    if (zoom >= 8.0) drawLineSet("chinaCounty", new Float32Array([0.67, 0.73, 0.81, 0.78]));
+    // Ten-dash line in the South China Sea.
+    drawLineSet("nineDash", new Float32Array([0.07, 0.31, 0.56, 0.95]));
+    gl.disable(gl.BLEND);
+  }
+
+  // Thematic maps use the same standard world coastline/borders and nine-dash
+  // line, but only the country-level boundary layers (no admin-1/county lines).
+  function drawThematicLines(proj, view, model) {
+    if (!lineProgram) return;
+    beginLinePass(proj, view, model);
+    drawLineSet("standardOutlines", new Float32Array([0.36, 0.42, 0.47, 0.82]));
+    drawLineSet("nineDash", new Float32Array([0.07, 0.31, 0.56, 0.95]));
+    gl.disable(gl.BLEND);
+  }
+
+  // ------------------------------------------------------------ 2D overlay
+  // Borders and labels are projected with the same camera as the WebGL globe,
+  // but drawn on a 2D canvas. This keeps their stroke width and text crisp at
+  // every zoom level, and lets the Chinese labels use the system CJK fonts.
+  function drawOverlay() {
+    if (!octx) return;
+    octx.clearRect(0, 0, viewW, viewH);
+
+    const cam = cameraParams();
+    const dist = cam.dist;
+    const f = 1 / Math.tan(cam.fov / 2);
+    const aspect = viewW / viewH;
+    const cY = Math.cos(yaw), sY = Math.sin(yaw);
+    const cP = Math.cos(pitch), sP = Math.sin(pitch);
+    // Shared label-safe zones and collision boxes (graticule labels reserve first).
+    const reserveTop = Math.min(104, viewH * 0.16);
+    const reserveBottom = Math.min(170, viewH * 0.22);
+    const overlayBoxes = [];
+    // Keep map labels clear of the open climate/currents legend panel.
+    {
+      const leg = mode === "climate" ? climateLegend : mode === "currents" ? currentLegend : null;
+      if (leg && leg.style.display !== "none") {
+        const r = leg.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          overlayBoxes.push({ left: r.left - 4, right: r.right + 4, top: r.top - 4, bottom: r.bottom + 4 });
+        }
+      }
+    }
+
+    // Country borders are drawn in 2D for the terrain mode (light line with a
+    // dark casing). In administrative mode they are part of the WebGL vector
+    // layers above, so they stay crisp without being re-projected here.
+    if (mode === "terrain") {
+      // --- sparse 2000 m contours (smoothed DEM, Canvas2D for crisp 0.75px) ---
+      const contourSet = (zoom >= 6.0 && inDetailRegion()) ? TERRAIN_CONTOURS.asia : TERRAIN_CONTOURS.global;
+      const cpath = new Path2D();
+      let anyContour = false;
+      for (let ci = 0; ci < contourSet.length; ci++) {
+        const line = contourSet[ci];
+        let started = false;
+        for (let i = 0; i < line.length; i += 2) {
+          const lon = line[i] * DEG, lat = line[i + 1] * DEG;
+          const cl = Math.cos(lat);
+          const lx = cl * Math.sin(lon), ly = Math.sin(lat), lz = cl * Math.cos(lon);
+          const x1 = cY * lx + sY * lz;
+          const z1 = -sY * lx + cY * lz;
+          const y2 = cP * ly - sP * z1;
+          const z2 = sP * ly + cP * z1;
+          if (z2 * dist <= 1.005) { started = false; continue; }
+          const w = dist - z2;
+          const sx = ((f / aspect) * x1 / w * 0.5 + 0.5) * viewW;
+          const sy = (1 - (f * y2 / w * 0.5 + 0.5)) * viewH;
+          if (!started) { cpath.moveTo(sx, sy); started = true; anyContour = true; }
+          else cpath.lineTo(sx, sy);
+        }
+      }
+      if (anyContour) {
+        // Keep contours as a quiet, sparse reference layer under the labels.
+        const cAlpha = zoom < 6 ? 0.28 : zoom < 10 ? 0.40 : 0.50;
+        octx.strokeStyle = "rgba(88, 68, 46, " + cAlpha + ")";
+        octx.lineWidth = zoom < 6 ? 0.55 : 0.68;
+        octx.lineJoin = "round";
+        octx.stroke(cpath);
+      }
+
+      // --- rivers (Natural Earth 1:10m hydrography, crisp over the raster) ---
+      // Grouped by river rank into four Path2D buckets so stroke widths can
+      // express a hierarchy without re-projecting the network four times.
+      const riverPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+      let anyRiver = false;
+      const rStarts = rivers.starts, rMeta = rivers.meta, rXyz = rivers.xyz;
+      for (let ri = 0; ri < rMeta.length; ri++) {
+        const rm = rMeta[ri];
+        if (zoom + 0.9 < rm.m) continue;
+        const group = rm.s <= 3 ? 0 : rm.s <= 5 ? 1 : rm.s <= 7 ? 2 : 3;
+        const path = riverPaths[group];
+        const s = rStarts[ri], e = rStarts[ri + 1];
+        let started = false;
+        for (let i = s; i < e; i++) {
+          const bx = rXyz[i * 3], by = rXyz[i * 3 + 1], bz = rXyz[i * 3 + 2];
+          const x1 = cY * bx + sY * bz;
+          const z1 = -sY * bx + cY * bz;
+          const y2 = cP * by - sP * z1;
+          const z2 = sP * by + cP * z1;
+          if (z2 * dist <= 1.01) { started = false; continue; }
+          const w = dist - z2;
+          const nx = (f / aspect) * x1 / w;
+          const ny = f * y2 / w;
+          const sx = (nx * 0.5 + 0.5) * viewW;
+          const sy = (1 - (ny * 0.5 + 0.5)) * viewH;
+          if (!started) { path.moveTo(sx, sy); started = true; anyRiver = true; }
+          else path.lineTo(sx, sy);
+        }
+      }
+      if (anyRiver) {
+        octx.lineJoin = "round";
+        octx.lineCap = "round";
+        const widths = [2.0, 1.45, 1.05, 0.75];
+        const colors = [
+          "rgba(24, 100, 172, 0.96)", "rgba(36, 114, 183, 0.94)",
+          "rgba(53, 129, 193, 0.90)", "rgba(75, 145, 204, 0.84)"
+        ];
+        const zoomScale = Math.max(0.85, Math.min(1.75, 0.85 + Math.max(0, zoom - 4) * 0.06));
+        for (let g = 0; g < 4; g++) {
+          octx.strokeStyle = colors[g];
+          octx.lineWidth = widths[g] * zoomScale;
+          octx.stroke(riverPaths[g]);
+        }
+      }
+
+      // --- country borders (Natural Earth 1:50m land boundary lines) ---
+      const path = new Path2D();
+      let anyBorder = false;
+      const xyz = border.xyz;
+      const starts = border.starts;
+      for (let li = 0; li < BORDER_LINES.length; li++) {
+        const s = starts[li], e = starts[li + 1];
+        let started = false;
+        for (let i = s; i < e; i++) {
+          const bx = xyz[i * 3], by = xyz[i * 3 + 1], bz = xyz[i * 3 + 2];
+          const x1 = cY * bx + sY * bz;
+          const z1 = -sY * bx + cY * bz;
+          const y2 = cP * by - sP * z1;
+          const z2 = sP * by + cP * z1;
+          if (z2 * dist <= 1.012) { started = false; continue; }
+          const w = dist - z2;
+          const nx = (f / aspect) * x1 / w;
+          const ny = f * y2 / w;
+          const sx = (nx * 0.5 + 0.5) * viewW;
+          const sy = (1 - (ny * 0.5 + 0.5)) * viewH;
+          if (!started) { path.moveTo(sx, sy); started = true; anyBorder = true; }
+          else path.lineTo(sx, sy);
+        }
+      }
+      if (anyBorder) {
+        octx.lineJoin = "round";
+        octx.lineCap = "round";
+        octx.strokeStyle = "rgba(3, 11, 22, 0.55)";
+        octx.lineWidth = 2.7;
+        octx.stroke(path);
+        octx.strokeStyle = "rgba(255, 246, 225, 0.94)";
+        octx.lineWidth = 1.05;
+        octx.stroke(path);
+      }
+
+    }
+
+    // --- major surface ocean currents (world currents mode) ---
+    if (mode === "currents") {
+      const projectCurrentPoint = (lon, lat) => {
+        const la = lat * DEG, lo = lon * DEG;
+        const cl = Math.cos(la);
+        const lx = cl * Math.sin(lo), ly = Math.sin(la), lz = cl * Math.cos(lo);
+        const x1 = cY * lx + sY * lz;
+        const z1 = -sY * lx + cY * lz;
+        const y2 = cP * ly - sP * z1;
+        const z2 = sP * ly + cP * z1;
+        if (z2 * dist <= 1.012) return null;
+        const w = dist - z2;
+        return [((f / aspect) * x1 / w * 0.5 + 0.5) * viewW,
+                (1 - (f * y2 / w * 0.5 + 0.5)) * viewH];
+      };
+      const cr = (a, b, c, d, t) =>
+        0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+      const smoothPath = (pts) => {
+        const out = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+          for (let k = 0; k < 7; k++) {
+            const t = k / 7;
+            out.push([cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t)]);
+          }
+        }
+        out.push(pts[pts.length - 1].slice());
+        return out;
+      };
+      const lineW = 1.45 + Math.min(0.75, zoom * 0.08);
+      for (const cur of CURRENTS) {
+        const warm = cur.type === "warm";
+        const color = warm ? "rgba(187, 61, 50, 0.96)" : "rgba(28, 95, 158, 0.96)";
+        const samples = smoothPath(cur.path);
+        const polylines = [];
+        let current = [];
+        for (const pt of samples) {
+          const sp = projectCurrentPoint(pt[0], pt[1]);
+          if (!sp) {
+            if (current.length > 1) polylines.push(current);
+            current = [];
+          } else current.push(sp);
+        }
+        if (current.length > 1) polylines.push(current);
+        for (const poly of polylines) {
+          // cumulative screen length
+          const lens = [0];
+          for (let i = 1; i < poly.length; i++) {
+            lens.push(lens[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]));
+          }
+          const L = lens[lens.length - 1];
+          if (L < 4) continue;
+          // pale underlay keeps the red/blue readable over coast lines and labels
+          octx.save();
+          octx.lineJoin = "round";
+          octx.lineCap = "round";
+          octx.beginPath();
+          octx.moveTo(poly[0][0], poly[0][1]);
+          for (let i = 1; i < poly.length; i++) octx.lineTo(poly[i][0], poly[i][1]);
+          octx.strokeStyle = "rgba(255,255,255,0.55)";
+          octx.lineWidth = lineW + 2.2;
+          octx.stroke();
+          octx.strokeStyle = color;
+          octx.lineWidth = lineW;
+          if (cur.dash) octx.setLineDash([5, 3.5]);
+          octx.stroke();
+          octx.setLineDash([]);
+          // arrowheads along the line
+          const arrowSize = 5.2 + Math.min(2.2, zoom * 0.16);
+          const placeArrow = (distAlong) => {
+            let i = 1;
+            while (i < lens.length - 1 && lens[i] < distAlong) i++;
+            const a = poly[i - 1], b = poly[i];
+            const segLen = lens[i] - lens[i - 1] || 1;
+            const u = Math.max(0, Math.min(1, (distAlong - lens[i - 1]) / segLen));
+            const x = a[0] + (b[0] - a[0]) * u;
+            const y = a[1] + (b[1] - a[1]) * u;
+            const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+            const cs = Math.cos(ang), sn = Math.sin(ang);
+            const tip = [x + cs * arrowSize * 0.75, y + sn * arrowSize * 0.75];
+            const l = [x - cs * arrowSize + sn * arrowSize * 0.62, y - sn * arrowSize - cs * arrowSize * 0.62];
+            const r = [x - cs * arrowSize - sn * arrowSize * 0.62, y - sn * arrowSize + cs * arrowSize * 0.62];
+            octx.beginPath();
+            octx.moveTo(tip[0], tip[1]); octx.lineTo(l[0], l[1]); octx.lineTo(r[0], r[1]);
+            octx.closePath();
+            octx.fillStyle = color;
+            octx.fill();
+            octx.strokeStyle = "rgba(255,255,255,0.70)";
+            octx.lineWidth = 0.8;
+            octx.stroke();
+          };
+          const gap = 64;
+          if (L < 28) placeArrow(L * 0.55);
+          else for (let d = 26; d < L - 8; d += gap) placeArrow(d);
+          octx.restore();
+        }
+      }
+    }
+
+    // --- graticule (both modes) ---
+    // Lines are drawn at a spacing that adapts to zoom; at deep zoom only the
+    // meridians/parallels around the view centre are generated to keep frames light.
+    let graticuleLabelData = null;
+    if (true) {
+      const spacing = zoom < 2.5 ? 10 : zoom < 4.5 ? 5 : zoom < 8 ? 2 : zoom < 14 ? 1 : 0.5;
+      const step = Math.max(0.25, spacing / 2);
+      const cc = centerLonLat();
+      const clon = cc[0], clat = cc[1];
+      const radius = Math.min(100, 90 / Math.max(1, zoom * 0.55) + 8);
+      const lonRadius = Math.min(180, radius * 2.6 + spacing);
+      const latRadius = Math.min(90, radius + spacing);
+      const gridPath = new Path2D();
+      let anyGrid = false;
+      const projectGrid = (lat, lon) => {
+        const la = lat * DEG, lo = lon * DEG;
+        const cl = Math.cos(la);
+        const lx = cl * Math.sin(lo), ly = Math.sin(la), lz = cl * Math.cos(lo);
+        const x1 = cY * lx + sY * lz;
+        const z1 = -sY * lx + cY * lz;
+        const y2 = cP * ly - sP * z1;
+        const z2 = sP * ly + cP * z1;
+        if (z2 * dist <= 1.005) return null;
+        const w = dist - z2;
+        return [((f / aspect) * x1 / w * 0.5 + 0.5) * viewW,
+                (1 - (f * y2 / w * 0.5 + 0.5)) * viewH];
+      };
+      for (let lon = -180; lon < 180.001; lon += spacing) {
+        if (Math.abs(normalizeLon(lon - clon)) > lonRadius) continue;
+        let started = false;
+        for (let lat = -90; lat <= 90.001; lat += step) {
+          const pt = projectGrid(lat, lon);
+          if (!pt) { started = false; continue; }
+          if (!started) { gridPath.moveTo(pt[0], pt[1]); started = true; anyGrid = true; }
+          else gridPath.lineTo(pt[0], pt[1]);
+        }
+      }
+      for (let lat = -90; lat <= 90.001; lat += spacing) {
+        if (Math.abs(lat - clat) > latRadius) continue;
+        let started = false;
+        for (let lon = -180; lon <= 180.001; lon += step) {
+          const pt = projectGrid(lat, lon);
+          if (!pt) { started = false; continue; }
+          if (!started) { gridPath.moveTo(pt[0], pt[1]); started = true; anyGrid = true; }
+          else gridPath.lineTo(pt[0], pt[1]);
+        }
+      }
+      if (anyGrid) {
+        octx.strokeStyle = "rgba(56, 84, 120, 0.23)";
+        octx.lineWidth = 0.75;
+        octx.lineJoin = "round";
+        octx.stroke(gridPath);
+      }
+
+      graticuleLabelData = {
+        labelSpacing: zoom < 3 ? 10 : zoom < 6 ? 5 : 2,
+        clon, clat, lonRadius, latRadius,
+        projectGrid,
+        lonText: (lon) => {
+          const v = Math.round(lon);
+          if (v === 0) return "0°";
+          if (Math.abs(v) === 180) return "180°";
+          return (v > 0 ? "东经" : "西经") + Math.abs(v) + "°";
+        },
+        latText: (lat) => {
+          const v = Math.round(lat);
+          if (v === 0) return "0°";
+          return (v > 0 ? "北纬" : "南纬") + Math.abs(v) + "°";
+        }
+      };
+    }
+
+    // Degree labels are drawn AFTER the main labels: the map labels get first
+    // claim on space, and graticule labels only fill gaps (so names like 中国
+    // are never displaced by a latitude label).
+    function drawGraticuleLabels() {
+      if (!graticuleLabelData) return;
+      const { labelSpacing, clon, clat, lonRadius, latRadius, projectGrid, lonText, latText } = graticuleLabelData;
+      const gridFont = '600 8.5px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+      const placeGridLabel = (text, gx, gy) => {
+        if (gx < 10 || gx > viewW - 10 || gy < reserveTop + 6 || gy > viewH - reserveBottom - 6) return;
+        octx.font = gridFont;
+        const tw = octx.measureText(text).width;
+        const box = { left: gx - tw / 2 - 4, right: gx + tw / 2 + 4, top: gy - 6.5, bottom: gy + 6.5 };
+        for (let bi = 0; bi < overlayBoxes.length; bi++) {
+          const b = overlayBoxes[bi];
+          if (box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top) return;
+        }
+        overlayBoxes.push(box);
+        octx.globalAlpha = 0.92;
+        octx.textAlign = "center";
+        octx.textBaseline = "middle";
+        octx.lineJoin = "round";
+        octx.lineWidth = 2.6;
+        octx.strokeStyle = "rgba(255,255,255,0.92)";
+        octx.strokeText(text, gx, gy);
+        octx.fillStyle = "#1e5684";
+        octx.fillText(text, gx, gy);
+        octx.globalAlpha = 1;
+      };
+      // At the pole itself, show one explicit 90° latitude reading; there is no
+      // useful graticule "line" there, and it makes the pole identifiable.
+      if (Math.abs(clat) > 85) {
+        const pl = clat > 0 ? 90 : -90;
+        const pp = projectGrid(pl, clon);
+        if (pp) placeGridLabel(pl > 0 ? "北纬90°" : "南纬90°", pp[0], pp[1]);
+      }
+      let lonLabelLat = clat;
+      const eqTest = projectGrid(0, clon);
+      if (eqTest && eqTest[1] > reserveTop + 12 && eqTest[1] < viewH - reserveBottom - 12) {
+        lonLabelLat = 0;
+      } else if (Math.abs(clat) > 68) {
+        // Near a pole the central parallel collapses to a point; put longitude
+        // labels on the lowest visible parallel so they remain readable and do
+        // not pile up on the pole itself.
+        const dir = Math.sign(clat);
+        for (const la of [45, 50, 55, 60, 65, 70, 75, 80, 84, 86, 87, 88, 89]) {
+          const pt = projectGrid(dir * la, clon);
+          if (pt && pt[1] > reserveTop + 12 && pt[1] < viewH - reserveBottom - 12) {
+            lonLabelLat = dir * la;
+            break;
+          }
+        }
+      }
+      for (let lon = -180; lon < 180.001; lon += labelSpacing) {
+        if (Math.abs(normalizeLon(lon - clon)) > lonRadius) continue;
+        const pt = projectGrid(lonLabelLat, lon);
+        if (pt) placeGridLabel(lonText(lon), pt[0], pt[1]);
+      }
+      // Offset latitude labels by half a label interval east of the central
+      // meridian so they do not sit exactly on top of a longitude label.
+      const latLabelLon = clon + labelSpacing * 0.5;
+      for (let lat = -90; lat <= 90.001; lat += labelSpacing) {
+        if (Math.abs(lat - clat) > latRadius) continue;
+        const pt = projectGrid(lat, latLabelLon);
+        if (pt) placeGridLabel(latText(lat), pt[0], pt[1]);
+      }
+    }
+
+    if (!showLabels) { drawGraticuleLabels(); return; }
+
+    // In deep administrative views (cities/counties), degree labels take
+    // priority over the dense local names; otherwise map labels claim space first.
+    const gridFirst = mode === "admin" && zoom >= 8;
+    if (gridFirst) drawGraticuleLabels();
+
+    // --- labels: political labels (admin) or physical labels (terrain) ---
+    const placed = overlayBoxes;
+    // k: 0 country, 1 foreign first-level, 2 China province, 3 China city, 4 county,
+    // 5 physical land feature, 6 physical water feature.
+    const KIND_STYLES = [
+      { base: 11.6, weight: 600, cap: 1.32, alpha: 0.97, stroke: 0.82 },
+      { base: 9.8,  weight: 500, cap: 1.25, alpha: 0.90, stroke: 0.78 },
+      { base: 11.2, weight: 600, cap: 1.35, alpha: 0.96, stroke: 0.84 },
+      { base: 10.2, weight: 600, cap: 1.22, alpha: 0.93, stroke: 0.80 },
+      { base: 9.0,  weight: 500, cap: 1.16, alpha: 0.86, stroke: 0.78 },
+      { base: 10.2, weight: 600, cap: 1.34, alpha: 0.95, stroke: 0.84 },
+      { base: 10.0, weight: 600, cap: 1.34, alpha: 0.93, stroke: 0.84 },
+      { base: 8.8, weight: 600, cap: 1.25, alpha: 0.95, stroke: 0.86 },
+      { base: 8.8, weight: 600, cap: 1.24, alpha: 0.96, stroke: 0.86 },
+      { base: 8.8, weight: 600, cap: 1.24, alpha: 0.96, stroke: 0.86 },
+      { base: 10.4, weight: 700, cap: 1.25, alpha: 0.82, stroke: 0.88 },
+      { base: 10.0, weight: 600, cap: 1.25, alpha: 0.86, stroke: 0.88 }
+    ];
+    const factorBase = 0.96 + 0.12 * Math.max(0, zoom - 1);
+    const adminMode = mode === "admin";
+    const terrainLabels = mode === "terrain";
+    const climateMode = mode === "climate";
+    const currentsMode = mode === "currents";
+    for (let li = 0; li < LABELS.length; li++) {
+      const lab = LABELS[li];
+      if (adminMode) { if (lab.k >= 5) continue; }
+      else if (terrainLabels) { if (lab.k !== 5 && lab.k !== 6) continue; }
+      else if (climateMode) { if (lab.k !== 7 && lab.k !== 10 && lab.k !== 11) continue; }
+      else if (currentsMode) { if (lab.k < 8) continue; }
+      else continue;
+      if (zoom + 0.001 < lab.z || zoom > lab.m + 0.0001) continue;
+
+      const lat = lab.y * DEG, lon = lab.x * DEG;
+      const cl = Math.cos(lat);
+      const lx = cl * Math.sin(lon), ly = Math.sin(lat), lz = cl * Math.cos(lon);
+      const x1 = cY * lx + sY * lz;
+      const z1 = -sY * lx + cY * lz;
+      const y2 = cP * ly - sP * z1;
+      const z2 = sP * ly + cP * z1;
+      const facing = z2 * dist - 1.0;
+      if (facing <= 0.02) continue;
+      const w = dist - z2;
+      const sx = ((f / aspect) * x1 / w * 0.5 + 0.5) * viewW;
+      const sy = (1 - (f * y2 / w * 0.5 + 0.5)) * viewH;
+      if (sx < -90 || sx > viewW + 90 || sy < -40 || sy > viewH + 40) continue;
+      const edgeAlpha = Math.max(0, Math.min(1, (facing - 0.02) / 0.22));
+      if (edgeAlpha < 0.06) continue;
+
+      const style = KIND_STYLES[lab.k];
+      let baseSize = style.base;
+      if (lab.k === 0) baseSize = lab.t === 2 ? 11.6 : lab.t === 3 ? 10.6 : 9.8;
+      else if (lab.k >= 5) baseSize *= lab.t === 1 ? 1.12 : lab.t === 2 ? 1.0 : lab.t === 3 ? 0.88 : 0.80;
+      const size = baseSize * Math.min(style.cap, factorBase);
+      octx.font = style.weight + " " + size.toFixed(1) +
+        'px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+      const textW = octx.measureText(lab.zh).width;
+
+      // Do not draw a label that would be cut off by the screen edge.
+      if (sx - textW / 2 < 6 || sx + textW / 2 > viewW - 6 ||
+          sy - size * 0.6 < reserveTop || sy + size * 0.6 > viewH - reserveBottom) continue;
+
+      const halfH = size * 0.58;
+      const box = {
+        left: sx - textW / 2 - 5,
+        right: sx + textW / 2 + 5,
+        top: sy - halfH - 1,
+        bottom: sy + halfH + 1
+      };
+      let overlap = false;
+      for (let pi = 0; pi < placed.length; pi++) {
+        const p = placed[pi];
+        if (box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top) {
+          overlap = true;
+          break;
+        }
+      }
+      if (overlap) continue;
+      placed.push(box);
+
+      // Fade the top-level country names out as the province layer takes over.
+      let maxAlpha = 1;
+      if (zoom > lab.m - 1.0) maxAlpha = Math.max(0, Math.min(1, lab.m - zoom));
+      const fillAlpha = style.alpha * edgeAlpha * maxAlpha;
+      if (fillAlpha < 0.05) continue;
+
+      octx.globalAlpha = fillAlpha;
+      octx.textAlign = "center";
+      octx.textBaseline = "middle";
+      octx.lineJoin = "round";
+      if (adminMode) {
+        octx.lineWidth = Math.max(2.4, size * 0.34);
+        octx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, style.stroke + 0.10) + ")";
+        octx.strokeText(lab.zh, sx, sy);
+        octx.fillStyle = "#1b2c43";
+        octx.fillText(lab.zh, sx, sy);
+      } else if (terrainLabels) {
+        // Physical labels in terrain mode: dark land names / blue water names on a pale halo.
+        octx.lineWidth = Math.max(2.2, size * 0.32);
+        octx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, style.stroke + 0.08) + ")";
+        octx.strokeText(lab.zh, sx, sy);
+        octx.fillStyle = lab.k === 6 ? "#174d78" : "#28313c";
+        octx.fillText(lab.zh, sx, sy);
+      } else {
+        // Climate/current labels: warm currents red, cold currents blue.
+        octx.lineWidth = Math.max(2.2, size * 0.32);
+        octx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, style.stroke + 0.08) + ")";
+        octx.strokeText(lab.zh, sx, sy);
+        octx.fillStyle = lab.k === 8 ? "#b2392f" : lab.k === 9 ? "#1b5e9c" :
+                          lab.k === 11 ? "#1e5680" : "#28313c";
+        octx.fillText(lab.zh, sx, sy);
+      }
+      octx.globalAlpha = 1;
+    }
+    if (!gridFirst) drawGraticuleLabels();
+  }
+
+  function requestFrame() {
+    if (rafId === null) rafId = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    rafId = null;
+    if (!textureReady) return;
+
+    const dt = lastFrameTime ? Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000)) : 0;
+    lastFrameTime = now;
+
+    let animating = false;
+
+    if (!interacting && pointers.size === 0) {
+      if (inertia.active) {
+        yaw += inertia.vx * dt;
+        pitch = clamp(pitch + inertia.vy * dt, -MAX_PITCH, MAX_PITCH);
+        const damp = Math.exp(-3.4 * dt);
+        inertia.vx *= damp;
+        inertia.vy *= damp;
+        if (Math.hypot(inertia.vx, inertia.vy) < 0.015) inertia.active = false;
+        animating = inertia.active;
+      }
+      if (autoRotate) {
+        yaw += (AUTO_SPEED / Math.max(1, zoom * 0.35)) * dt;
+        animating = true;
+      }
+    }
+    clampZoomToCenter();
+
+    render();
+
+    if (animating) requestFrame();
+  }
+
+  // ---------------------------------------------------------------- interaction
+  const pointers = new Map();
+  let lastPinchDist = 0;
+  let pinchStartZoom = 1;
+  let velX = 0;
+  let velY = 0;
+  let lastMoveTime = 0;
+  let dragMoved = 0;
+  let wasMultiTouch = false;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function globeRadiusPx() {
+    return WORLD_RADIUS_FRACTION * Math.min(viewW, viewH) * zoom;
+  }
+
+  function pinchDistance() {
+    const pts = Array.from(pointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  function resetView() {
+    yaw = INITIAL_YAW;
+    pitch = INITIAL_PITCH;
+    zoom = 1;
+    inertia.active = false;
+    inertia.vx = 0;
+    inertia.vy = 0;
+    lastTapTime = 0;
+    requestFrame();
+  }
+
+  function setAutoRotate(value) {
+    autoRotate = !!value;
+    btnRotate.classList.toggle("on", autoRotate);
+    btnRotate.textContent = autoRotate ? "暂停旋转" : "自动旋转";
+    if (autoRotate) requestFrame();
+  }
+
+  function setLabelsVisible(value) {
+    showLabels = !!value;
+    btnLabels.classList.toggle("on", showLabels);
+    requestFrame();
+  }
+
+  function setMode(next) {
+    if (!["terrain", "admin", "climate", "currents"].includes(next)) return;
+    if (mode === next) return;
+    mode = next;
+    const isTerrain = mode === "terrain";
+    const isAdmin = mode === "admin";
+    const isClimate = mode === "climate";
+    const isCurrents = mode === "currents";
+    btnTerrain.classList.toggle("on", isTerrain);
+    btnAdmin.classList.toggle("on", isAdmin);
+    btnClimate.classList.toggle("on", isClimate);
+    btnCurrents.classList.toggle("on", isCurrents);
+    btnTerrain.setAttribute("aria-pressed", isTerrain ? "true" : "false");
+    btnAdmin.setAttribute("aria-pressed", isAdmin ? "true" : "false");
+    btnClimate.setAttribute("aria-pressed", isClimate ? "true" : "false");
+    btnCurrents.setAttribute("aria-pressed", isCurrents ? "true" : "false");
+    credit.style.display = isTerrain ? "none" : "";
+    legend.style.display = isTerrain ? "" : "none";
+    climateLegend.style.display = isClimate ? "" : "none";
+    currentLegend.style.display = isCurrents ? "" : "none";
+    clampZoomToCenter();
+    requestFrame();
+  }
+
+  btnRotate.addEventListener("click", () => setAutoRotate(!autoRotate));
+  btnLabels.addEventListener("click", () => setLabelsVisible(!showLabels));
+  btnReset.addEventListener("click", resetView);
+  btnTerrain.addEventListener("click", () => setMode("terrain"));
+  btnAdmin.addEventListener("click", () => setMode("admin"));
+  btnClimate.addEventListener("click", () => setMode("climate"));
+  btnCurrents.addEventListener("click", () => setMode("currents"));
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
+
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    interacting = true;
+    inertia.active = false;
+    canvas.classList.add("dragging");
+
+    if (pointers.size === 1) {
+      wasMultiTouch = false;
+      velX = 0;
+      velY = 0;
+      lastMoveTime = performance.now();
+      dragMoved = 0;
+    } else {
+      wasMultiTouch = true;
+      pinchStartZoom = zoom;
+      lastPinchDist = pinchDistance();
+    }
+    requestFrame();
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    event.preventDefault();
+
+    const p = pointers.get(event.pointerId);
+    const prevX = p.x;
+    const prevY = p.y;
+    p.x = event.clientX;
+    p.y = event.clientY;
+
+    if (pointers.size === 1) {
+      const now = performance.now();
+      const dt = Math.max(0.012, (now - lastMoveTime) / 1000);
+      const dx = p.x - prevX;
+      const dy = p.y - prevY;
+      const sensitivity = 1.1 / Math.max(80, globeRadiusPx());
+
+      yaw += dx * sensitivity;
+      pitch = clamp(pitch + dy * sensitivity, -MAX_PITCH, MAX_PITCH);
+      clampZoomToCenter();
+      velX = clamp(dx * sensitivity / dt, -5, 5);
+      velY = clamp(dy * sensitivity / dt, -5, 5);
+      lastMoveTime = now;
+      dragMoved += Math.abs(dx) + Math.abs(dy);
+    } else if (pointers.size === 2) {
+      const dist = pinchDistance();
+      if (lastPinchDist > 0) {
+        setZoomFromInput(pinchStartZoom * (dist / lastPinchDist));
+      }
+      dragMoved += 10;
+    }
+    requestFrame();
+  });
+
+  function finishPointer(event, cancelled) {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+
+    if (pointers.size === 1) {
+      // One finger lifted after a pinch: keep the remaining finger from jumping.
+      wasMultiTouch = true;
+      lastPinchDist = 0;
+      velX = 0;
+      velY = 0;
+      lastMoveTime = performance.now();
+      requestFrame();
+      return;
+    }
+
+    if (pointers.size === 0) {
+      interacting = false;
+      canvas.classList.remove("dragging");
+
+      if (!wasMultiTouch && !cancelled) {
+        if (Math.hypot(velX, velY) > 0.08) {
+          inertia.vx = velX;
+          inertia.vy = velY;
+          inertia.active = true;
+        }
+      }
+
+      if (!wasMultiTouch && !cancelled && event.pointerType !== "mouse") {
+        const now = performance.now();
+        if (dragMoved < 15) {
+          if (now - lastTapTime < 330 &&
+              Math.hypot(event.clientX - lastTapX, event.clientY - lastTapY) < 40) {
+            resetView();
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+            lastTapX = event.clientX;
+            lastTapY = event.clientY;
+          }
+        } else {
+          lastTapTime = 0;
+        }
+      }
+
+      if (autoRotate || inertia.active) requestFrame();
+    }
+  }
+
+  canvas.addEventListener("pointerup", (event) => finishPointer(event, false));
+  canvas.addEventListener("pointercancel", (event) => finishPointer(event, true));
+  canvas.addEventListener("lostpointercapture", (event) => {
+    // If the capture is lost without a pointerup (e.g. system gesture), clean up.
+    if (pointers.has(event.pointerId)) finishPointer(event, true);
+  });
+
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    let delta = event.deltaY;
+    if (event.deltaMode === 1) delta *= 16;
+    else if (event.deltaMode === 2) delta *= 400;
+    setZoomFromInput(zoom * Math.exp(-delta * 0.0012));
+    requestFrame();
+  }, { passive: false });
+
+  canvas.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    resetView();
+  });
+
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    showError("图形上下文丢失，请重新打开预览。");
+  });
+
+  window.addEventListener("resize", resize);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(resize).observe(document.getElementById("app")); } catch (err) { /* ignore */ }
+  }
+
+  // Small debug/test surface; harmless in production.
+  window.__globe = {
+    reset: resetView,
+    setAutoRotate,
+    setLabels: setLabelsVisible,
+    setMode,
+    setView(next) {
+      if (!next) return;
+      if (typeof next.yaw === "number") yaw = next.yaw;
+      if (typeof next.pitch === "number") pitch = clamp(next.pitch, -MAX_PITCH, MAX_PITCH);
+      if (typeof next.zoom === "number") setZoomFromInput(next.zoom);
+      clampZoomToCenter();
+      inertia.active = false;
+      requestFrame();
+    },
+    state: () => ({ yaw, pitch, zoom, mode, autoRotate, showLabels }),
+    ready: () => textureReady
+  };
+
+  resize();
+  loadTexture();
+})();
+</script>
+</body>
+</html>

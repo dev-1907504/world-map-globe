@@ -1,0 +1,272 @@
+[
+  {
+    "code": "Af",
+    "label": "1 - Af - Tropical, rainforest",
+    "rgb": [
+      0,
+      0,
+      255
+    ]
+  },
+  {
+    "code": "Am",
+    "label": "2 - Am - Tropical, monsoon",
+    "rgb": [
+      0,
+      120,
+      255
+    ]
+  },
+  {
+    "code": "Aw",
+    "label": "3 - Aw - Tropical, savannah",
+    "rgb": [
+      70,
+      170,
+      250
+    ]
+  },
+  {
+    "code": "BWh",
+    "label": "4 - BWh - Arid, desert, hot",
+    "rgb": [
+      255,
+      0,
+      0
+    ]
+  },
+  {
+    "code": "BWk",
+    "label": "5 - BWk - Arid, desert, cold",
+    "rgb": [
+      255,
+      150,
+      150
+    ]
+  },
+  {
+    "code": "BSh",
+    "label": "6 - BSh - Arid, steppe, hot",
+    "rgb": [
+      245,
+      165,
+      0
+    ]
+  },
+  {
+    "code": "BSk",
+    "label": "7 - BSk - Arid, steppe, cold",
+    "rgb": [
+      255,
+      220,
+      100
+    ]
+  },
+  {
+    "code": "Csa",
+    "label": "8 - Csa - Temperate, dry summer, hot summer",
+    "rgb": [
+      255,
+      255,
+      0
+    ]
+  },
+  {
+    "code": "Csb",
+    "label": "9 - Csb - Temperate, dry summer, warm summer",
+    "rgb": [
+      200,
+      200,
+      0
+    ]
+  },
+  {
+    "code": "Csc",
+    "label": "10 - Csc - Temperate, dry summer, cold summer",
+    "rgb": [
+      150,
+      150,
+      0
+    ]
+  },
+  {
+    "code": "Cwa",
+    "label": "11 - Cwa - Temperate, dry winter, hot summer",
+    "rgb": [
+      150,
+      255,
+      150
+    ]
+  },
+  {
+    "code": "Cwb",
+    "label": "12 - Cwb - Temperate, dry winter, warm summer",
+    "rgb": [
+      100,
+      200,
+      100
+    ]
+  },
+  {
+    "code": "Cwc",
+    "label": "13 - Cwc - Temperate, dry winter, cold summer",
+    "rgb": [
+      50,
+      150,
+      50
+    ]
+  },
+  {
+    "code": "Cfa",
+    "label": "14 - Cfa - Temperate, no dry season, hot summer",
+    "rgb": [
+      200,
+      255,
+      80
+    ]
+  },
+  {
+    "code": "Cfb",
+    "label": "15 - Cfb - Temperate, no dry season, warm summer",
+    "rgb": [
+      100,
+      255,
+      80
+    ]
+  },
+  {
+    "code": "Cfc",
+    "label": "16 - Cfc - Temperate, no dry season, cold summer",
+    "rgb": [
+      50,
+      200,
+      0
+    ]
+  },
+  {
+    "code": "Dsa",
+    "label": "17 - Dsa - Cold, dry summer, hot summer",
+    "rgb": [
+      255,
+      0,
+      255
+    ]
+  },
+  {
+    "code": "Dsb",
+    "label": "18 - Dsb - Cold, dry summer, warm summer",
+    "rgb": [
+      200,
+      0,
+      200
+    ]
+  },
+  {
+    "code": "Dsc",
+    "label": "19 - Dsc - Cold, dry summer, cold summer",
+    "rgb": [
+      150,
+      50,
+      150
+    ]
+  },
+  {
+    "code": "Dsd",
+    "label": "20 - Dsd - Cold, dry summer, very cold winter",
+    "rgb": [
+      150,
+      100,
+      150
+    ]
+  },
+  {
+    "code": "Dwa",
+    "label": "21 - Dwa - Cold, dry winter, hot summer",
+    "rgb": [
+      170,
+      175,
+      255
+    ]
+  },
+  {
+    "code": "Dwb",
+    "label": "22 - Dwb - Cold, dry winter, warm summer",
+    "rgb": [
+      90,
+      120,
+      220
+    ]
+  },
+  {
+    "code": "Dwc",
+    "label": "23 - Dwc - Cold, dry winter, cold summer",
+    "rgb": [
+      75,
+      80,
+      180
+    ]
+  },
+  {
+    "code": "Dwd",
+    "label": "24 - Dwd - Cold, dry winter, very cold winter",
+    "rgb": [
+      50,
+      0,
+      135
+    ]
+  },
+  {
+    "code": "Dfa",
+    "label": "25 - Dfa - Cold, no dry season, hot summer",
+    "rgb": [
+      0,
+      255,
+      255
+    ]
+  },
+  {
+    "code": "Dfb",
+    "label": "26 - Dfb - Cold, no dry season, warm summer",
+    "rgb": [
+      55,
+      200,
+      255
+    ]
+  },
+  {
+    "code": "Dfc",
+    "label": "27 - Dfc - Cold, no dry season, cold summer",
+    "rgb": [
+      0,
+      125,
+      125
+    ]
+  },
+  {
+    "code": "Dfd",
+    "label": "28 - Dfd - Cold, no dry season, very cold winter",
+    "rgb": [
+      0,
+      70,
+      95
+    ]
+  },
+  {
+    "code": "ET",
+    "label": "29 - ET - Polar, tundra",
+    "rgb": [
+      178,
+      178,
+      178
+    ]
+  },
+  {
+    "code": "EF",
+    "label": "30 - EF - Polar, frost",
+    "rgb": [
+      102,
+      102,
+      102
+    ]
+  }
+]

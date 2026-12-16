@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+android/build/
+android/assets/index.html
+android/debug.keystore
+# Raw data caches are intentionally not committed (2 GB+).
+data-src/*.npy
+data-src/terrarium*/
+data-src/ne2/
+data-src/hr/
+data-src/hyp/
+data-src/NE2_*.zip
+data-src/HYP_*.zip
+data-src/worldclim/
+data-src/datav_bounds/
+data-src/admin1*/
+data-src/worldstd/
+data-src/ninedash/
