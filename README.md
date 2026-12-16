@@ -1,6 +1,6 @@
 # 世界地图 · 安卓预览版 0.9（横屏）
 
-> GitHub 私有仓库：<https://github.com/dev-1907504/world-map-globe>  
+> GitHub 开源仓库：<https://github.com/dev-1907504/world-map-globe>  
 > 安装包在 `release/earth-globe-preview.apk`，预览图在 `previews/`。
 
 离线 3D 世界地图（原名「地球仪」）。地形模式带有物理地名、经纬度读数、分层设色、山体阴影、稀疏等高线、水系和高程图例；行政区划模式有标准世界地图底图、中国区县界线、九段线；0.9 新增**世界气候类型分布图**和**世界洋流图**两个专题模式。0.8 修复了极点拖拽/放大问题、改名为「世界地图」并换了简约地球图标。
@@ -166,3 +166,9 @@ python3 build_html.py
 - 省级/区县 DataV 文件已在 `data-src/datav_bounds/` 缓存；`data-src/fetch_datav_bounds.py` 负责下载。
 - 标准世界地图原文件：`data-src/worldstd/std_worldmap.shp`；九段线：`data-src/ninedash/九段线.shp`（公开整理数据）。
 - APK 壳为原生 WebView，Debian aapt2 + OpenJDK javac + R8 d8 + zipalign + apksigner；Activity 强制 `sensorLandscape`，WebView 背景白色。
+
+
+## 许可证
+
+本仓库中由本项目编写的代码、图标和文档采用 **MIT License**（见 `LICENSE`）。
+地图与数据源按各自许可使用：Natural Earth 为公有领域；标准世界地图/九段线矢量整理仓库为 MIT；Köppen–Geiger 数据请按 Beck et al. (2023) 引用；Mapzen Terrain Tiles 需署名 Mapzen、USGS、NOAA；DataV 数据遵循其原始条款。第三方数据不因本仓库的 MIT 许可而改变其许可。
